@@ -54,7 +54,7 @@ COMMODITIES = {
     "Oro": "GC=F", "Plata": "SI=F", "Platino": "PL=F", "Cobre": "HG=F",
     "Petróleo WTI": "CL=F", "Petróleo Brent": "BZ=F", "Gas natural": "NG=F",
     "Maíz": "ZC=F", "Trigo": "ZW=F", "Soya": "ZS=F",
-    "Café": "KC=F", "Azúcar": "SB=F", "Cacao": "CC=F",
+    "Café": "KC=F", "Azúcar": "SB=F", "Cacao": "CC=F","Paladio": "PA=F"
 }
 
 CRIPTO = {
