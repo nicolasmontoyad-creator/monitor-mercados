@@ -1,5 +1,5 @@
 """Monitor de mercados - version 1
-Seccion 1: los que mas suben y mas bajan en el anio.
+Seccion 1: los que mas suben y mas bajan en el año.
 Fuente: Yahoo Finance via yfinance (no oficial).
 """
 from datetime import date
@@ -58,10 +58,18 @@ COMMODITIES = {
 }
 
 CRIPTO = {
-    "Bitcoin": "BTC-USD", "Ethereum": "ETH-USD", "BNB": "BNB-USD",
-    "Solana": "SOL-USD", "XRP": "XRP-USD", "Cardano": "ADA-USD",
-    "Dogecoin": "DOGE-USD", "TRON": "TRX-USD",
-    "Chainlink": "LINK-USD", "Avalanche": "AVAX-USD",
+    "Bitcoin": "BTC-USD",
+    "Ethereum": "ETH-USD",
+    "BNB": "BNB-USD",
+    "Solana": "SOL-USD",
+    "XRP": "XRP-USD",
+    "Cardano": "ADA-USD",
+    "TRON": "TRX-USD",
+    "Chainlink": "LINK-USD",
+    "Avalanche": "AVAX-USD",
+    "Hyperliquid": "HYPE-USD",
+    "Sui": "SUI-USD",
+    "Polygon": "POL-USD"
 }
 
 
