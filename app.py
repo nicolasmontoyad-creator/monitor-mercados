@@ -67,9 +67,9 @@ CRIPTO = {
     "TRON": "TRX-USD",
     "Chainlink": "LINK-USD",
     "Avalanche": "AVAX-USD",
-    "Hyperliquid": "HYPE-USD",
-    "Sui": "SUI-USD",
-    "Polygon": "POL-USD"
+    "Hyperliquid": "HYPE32196",
+    "Sui": "SUI20947-USD",
+    "Polygon": "POL28321-USD"
 
 }
 
