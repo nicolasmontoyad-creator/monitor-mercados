@@ -1,5 +1,5 @@
 """Monitor de mercados - version 1
-Seccion 1: los que mas suben y mas bajan en el año.
+Seccion 1: los que mas suben y mas bajan en el periodo elegido.
 Fuente: Yahoo Finance via yfinance (no oficial).
 """
 from datetime import date
@@ -54,7 +54,7 @@ COMMODITIES = {
     "Oro": "GC=F", "Plata": "SI=F", "Platino": "PL=F", "Cobre": "HG=F",
     "Petróleo WTI": "CL=F", "Petróleo Brent": "BZ=F", "Gas natural": "NG=F",
     "Maíz": "ZC=F", "Trigo": "ZW=F", "Soya": "ZS=F",
-    "Café": "KC=F", "Azúcar": "SB=F", "Cacao": "CC=F","Paladio": "PA=F"
+    "Café": "KC=F", "Azúcar": "SB=F", "Cacao": "CC=F",
 }
 
 CRIPTO = {
@@ -70,6 +70,17 @@ CRIPTO = {
     "Hyperliquid": "HYPE-USD",
     "Sui": "SUI-USD",
     "Polygon": "POL-USD"
+
+}
+
+
+# Cuanto hay que retroceder desde el ultimo dato
+PERIODOS = {
+    "Último día": None,
+    "Último mes": pd.DateOffset(months=1),
+    "Últimos 3 meses": pd.DateOffset(months=3),
+    "YTD (año corrido)": None,
+    "Último año": pd.DateOffset(years=1),
 }
 
 
@@ -78,10 +89,10 @@ CRIPTO = {
 # ---------------------------------------------------------------
 @st.cache_data(ttl=3600, show_spinner="Descargando datos...")
 def descargar(codigos, anio):
-    """Precios de cierre desde mediados de diciembre del anio anterior."""
+    """Precios de cierre desde dos anios atras (para medir 12 meses)."""
     datos = yf.download(
         list(codigos),
-        start=f"{anio - 1}-12-15",
+        start=f"{anio - 2}-12-15",
         end=f"{anio + 1}-01-01",
         auto_adjust=True,
         progress=False,
@@ -92,25 +103,37 @@ def descargar(codigos, anio):
     return datos["Close"]
 
 
-def variacion_anual(serie, anio):
-    """% entre el ultimo cierre del anio anterior y el ultimo del anio."""
+def variacion(serie, anio, periodo):
+    """% entre el precio base del periodo y el ultimo dato del anio."""
     serie = serie.dropna()
-    antes = serie[serie.index.year < anio]
-    durante = serie[serie.index.year == anio]
-    if antes.empty or durante.empty:
+    serie = serie[serie.index.year <= anio]
+    if serie.empty or serie.index[-1].year != anio:
         return None
-    return (durante.iloc[-1] / antes.iloc[-1] - 1) * 100, durante.index[-1]
+    fecha = serie.index[-1]
+
+    if periodo == "Último día":
+        anteriores = serie.iloc[:-1]
+    elif periodo == "YTD (año corrido)":
+        anteriores = serie[serie.index.year < anio]
+    else:
+        anteriores = serie[serie.index <= fecha - PERIODOS[periodo]]
+    if anteriores.empty:
+        return None
+
+    var = (serie.iloc[-1] / anteriores.iloc[-1] - 1) * 100
+    return var, anteriores.index[-1], fecha
 
 
-def fila(nombre, serie, anio):
-    resultado = variacion_anual(serie, anio)
+def fila(nombre, serie, anio, periodo):
+    resultado = variacion(serie, anio, periodo)
     if resultado is None:
         return None
-    var, fecha = resultado
-    return {"Activo": nombre, "Variación %": var, "Último dato": fecha.date()}
+    var, desde, hasta = resultado
+    return {"Activo": nombre, "Variación %": var,
+            "Desde": desde.date(), "Último dato": hasta.date()}
 
 
-def tabla_bolsas(anio, en_usd):
+def tabla_bolsas(anio, periodo, en_usd):
     codigos = {c for c, _ in BOLSAS.values()}
     codigos |= {fx for _, fx in BOLSAS.values() if fx}
     precios = descargar(tuple(sorted(codigos)), anio)
@@ -125,11 +148,11 @@ def tabla_bolsas(anio, en_usd):
             # tasa de cambio vigente en cada fecha de la bolsa
             tasa = precios[fx].dropna().reindex(serie.index, method="ffill")
             serie = serie / tasa
-        filas.append(fila(nombre, serie, anio))
+        filas.append(fila(nombre, serie, anio, periodo))
     return pd.DataFrame([f for f in filas if f])
 
 
-def tabla_simple(activos, anio, es_moneda=False):
+def tabla_simple(activos, anio, periodo, es_moneda=False):
     precios = descargar(tuple(sorted(activos.values())), anio)
     filas = []
     for nombre, codigo in activos.items():
@@ -138,7 +161,7 @@ def tabla_simple(activos, anio, es_moneda=False):
         serie = precios[codigo]
         if es_moneda:
             serie = 1 / serie  # positivo = la moneda se fortalecio vs USD
-        filas.append(fila(nombre, serie, anio))
+        filas.append(fila(nombre, serie, anio, periodo))
     return pd.DataFrame([f for f in filas if f])
 
 
@@ -188,16 +211,19 @@ st.title("Monitor de mercados")
 
 hoy = date.today()
 anio = st.sidebar.selectbox("Año", [hoy.year, hoy.year - 1])
+periodo = st.sidebar.radio("Periodo", list(PERIODOS), index=3)
 en_usd = st.sidebar.radio("Bolsas medidas en", ["Dólares", "Moneda local"]) == "Dólares"
 if st.sidebar.button("Actualizar datos"):
     st.cache_data.clear()
 
+st.caption(f"Periodo: {periodo} · Año: {anio}")
+
 pestanas = st.tabs(["Bolsas", "Monedas", "Commodities", "Cripto"])
 secciones = [
-    ("Bolsas", lambda: tabla_bolsas(anio, en_usd), len(BOLSAS)),
-    ("Monedas frente al dólar", lambda: tabla_simple(MONEDAS, anio, True), len(MONEDAS)),
-    ("Commodities", lambda: tabla_simple(COMMODITIES, anio), len(COMMODITIES)),
-    ("Criptomonedas", lambda: tabla_simple(CRIPTO, anio), len(CRIPTO)),
+    ("Bolsas", lambda: tabla_bolsas(anio, periodo, en_usd), len(BOLSAS)),
+    ("Monedas frente al dólar", lambda: tabla_simple(MONEDAS, anio, periodo, True), len(MONEDAS)),
+    ("Commodities", lambda: tabla_simple(COMMODITIES, anio, periodo), len(COMMODITIES)),
+    ("Criptomonedas", lambda: tabla_simple(CRIPTO, anio, periodo), len(CRIPTO)),
 ]
 for pestana, (titulo, crear, total) in zip(pestanas, secciones):
     with pestana:
@@ -207,6 +233,6 @@ for pestana, (titulo, crear, total) in zip(pestanas, secciones):
             st.error(f"No se pudo cargar {titulo}: {error}")
 
 st.caption(
-    "Fuente: Yahoo Finance. Variación de precio desde el último cierre del año "
-    "anterior. Verifica las cifras antes de tomar decisiones."
+    "Fuente: Yahoo Finance. Variación de precio del periodo elegido. "
+    "Verifica las cifras antes de tomar decisiones."
 )
