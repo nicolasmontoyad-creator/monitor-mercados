@@ -12,30 +12,71 @@ import yfinance as yf
 # ---------------------------------------------------------------
 # 1. QUE SE MONITOREA  (para agregar un activo, agrega una linea)
 # ---------------------------------------------------------------
-# nombre: (codigo en Yahoo, codigo de su moneda por dolar; None = ya en USD)
-BOLSAS = {
-    "EE.UU. (S&P 500)": ("^GSPC", None),
-    "EE.UU. (Nasdaq)": ("^IXIC", None),
-    "Canadá": ("^GSPTSE", "CAD=X"),
-    "México": ("^MXX", "MXN=X"),
-    "Brasil": ("^BVSP", "BRL=X"),
-    "Argentina": ("^MERV", "ARS=X"),
-    "Reino Unido": ("^FTSE", "GBP=X"),
-    "Alemania": ("^GDAXI", "EUR=X"),
-    "Francia": ("^FCHI", "EUR=X"),
-    "España": ("^IBEX", "EUR=X"),
-    "Italia": ("FTSEMIB.MI", "EUR=X"),
-    "Suiza": ("^SSMI", "CHF=X"),
-    "Turquía": ("XU100.IS", "TRY=X"),
-    "Japón": ("^N225", "JPY=X"),
-    "China (Shanghái)": ("000001.SS", "CNY=X"),
-    "Hong Kong": ("^HSI", "HKD=X"),
-    "Corea del Sur": ("^KS11", "KRW=X"),
-    "Taiwán": ("^TWII", "TWD=X"),
-    "India": ("^BSESN", "INR=X"),
-    "Indonesia": ("^JKSE", "IDR=X"),
-    "Australia": ("^AXJO", "AUD=X"),
+# nombre: [codigos en orden de preferencia, segun el Excel (col. C, D, E...)]
+# Se usa el primero que tenga datos. "^" = indice; sin "^" = ETF.
+RENTA_VARIABLE = {
+    "Sectores": {
+        "Information Technology": ["XLK", "VGT"],
+        "Financials": ["XLF", "VFH"],
+        "Health Care": ["XLV", "VHT"],
+        "Consumer Discretionary": ["XLY", "VCR"],
+        "Communication Services": ["XLC", "VOX"],
+        "Industrials": ["XLI", "VIS"],
+        "Consumo Básico": ["XLP", "VDC"],
+        "Energía": ["XLE", "VDE"],
+        "Servicios Públicos": ["XLU", "VPU"],
+        "Real Estate": ["XLRE", "VNQ"],
+        "Materials": ["XLB", "VAW"],
+    },
+    "Factores": {
+        "Growth": ["IWF", "VUG"],
+        "Value": ["VLUE", "VTV"],
+        "Quality": ["QUAL", "SPHQ"],
+        "Momentum": ["MTUM", "PDP"],
+        "Size (Small Cap)": ["IWM"],
+        "Low Volatility": ["USMV"],
+    },
+    "Market Cap": {
+        "Mega Cap": ["^OEX", "OEF", "MGC", "XLG"],
+        "Large Cap": ["^GSPC", "VOO", "SPY"],
+        "Mid Cap": ["^MID", "IJH", "VO", "MDY"],
+        "Small Cap": ["^RUT", "IWM", "VB", "IJR"],
+        "Micro Cap": ["IWC"],
+    },
+    "Desarrollo": {
+        "Global Total (Des + Emer)": ["VT", "ACWI"],
+        "Desarrollados ex EE.UU.": ["VEA", "EFA"],
+        "Emergentes": ["VWO", "IEMG"],
+        "Frontera": ["FM", "FRN"],
+    },
+    "Ciclo": {
+        "Cíclicos": ["XLY", "XLI", "XLB", "SMH"],
+        "Defensivos": ["XLP", "XLV", "XLU", "DEF"],
+        "Sensibles a tasas de interés": ["^BKX", "VNQ", "XLRE", "KRE"],
+        "Materias primas (inflación)": ["XLE", "GUNR", "GDX"],
+        "Crecimiento secular": ["^NDX", "QQQ"],
+    },
+    "Temática": {
+        "IA y Robótica": ["BOTZ", "ROBO", "AIQ"],
+        "Transición energética y minerales": ["ICLN", "LIT", "URNM"],
+        "Ciberseguridad y Defensa": ["HACK", "CIBR", "ITA"],
+        "Biotecnología": ["^BTK", "^NBI", "IBB", "XBI"],
+        "Fintech y Economía Digital": ["FINX", "ARKF", "BLOK"],
+        "Infraestructura y Recursos": ["CGW", "PHO", "IGF", "MOO"],
+    },
+    "Geografía": {
+        "Norteamérica": ["VOO", "SPY", "EWC", "VTI"],
+        "Europa": ["^STOXX", "^STOXX50E", "VGK", "IEUR", "FEZ"],
+        "Asia-Pacífico": ["VPL", "AAXJ", "EWJ", "MCHI"],
+        "Sudeste Asiático (ASEAN)": ["ASEA", "EWS", "EIDO"],
+        "Latinoamérica": ["ILF", "EWZ", "EWW"],
+        "Medio Oriente y N. de África": ["KSA", "UAE", "EIS", "GULF"],
+        "África Subsahariana": ["AFK", "EZA"],
+    },
 }
+
+# indices que no cotizan en dolares: se convierten con esta tasa
+EN_OTRA_MONEDA = {"^STOXX": "EUR=X", "^STOXX50E": "EUR=X"}
 
 # Yahoo cotiza estas como "unidades de la moneda por 1 USD"
 MONEDAS = {
@@ -95,7 +136,7 @@ def descargar(codigos):
     datos = yf.download(
         list(codigos),
         start=f"{date.today().year - 6}-12-15",
-        auto_adjust=True,
+        auto_adjust=False,
         progress=False,
     )
     if datos.empty:
@@ -134,23 +175,33 @@ def fila(nombre, serie, periodo):
             "Desde": desde.date(), "Último dato": hasta.date()}
 
 
-def tabla_bolsas(periodo, en_usd):
-    codigos = {c for c, _ in BOLSAS.values()}
-    codigos |= {fx for _, fx in BOLSAS.values() if fx}
+def tabla_renta_variable(seccion, periodo):
+    """Una fila por componente, usando el primer codigo que tenga datos."""
+    grupo = RENTA_VARIABLE[seccion]
+    codigos = {c for lista in grupo.values() for c in lista}
+    codigos |= {EN_OTRA_MONEDA[c] for c in codigos if c in EN_OTRA_MONEDA}
     precios = descargar(tuple(sorted(codigos)))
+
     filas = []
-    for nombre, (codigo, fx) in BOLSAS.items():
-        if codigo not in precios:
-            continue
-        serie = precios[codigo].dropna()
-        if en_usd and fx:
-            if fx not in precios:
+    for nombre, lista in grupo.items():
+        for codigo in lista:
+            if codigo not in precios:
                 continue
-            # tasa de cambio vigente en cada fecha de la bolsa
-            tasa = precios[fx].dropna().reindex(serie.index, method="ffill")
-            serie = serie / tasa
-        filas.append(fila(nombre, serie, periodo))
-    return pd.DataFrame([f for f in filas if f])
+            serie = precios[codigo].dropna()
+            if codigo in EN_OTRA_MONEDA:
+                tasa = precios[EN_OTRA_MONEDA[codigo]].dropna()
+                serie = serie / tasa.reindex(serie.index, method="ffill")
+                serie = serie.dropna()
+            # sin datos recientes: se prueba el siguiente codigo
+            if serie.empty or variacion(serie, "Último día") is None:
+                continue
+            f = fila(nombre, serie, periodo)
+            if f:
+                f["Código usado"] = codigo
+                f["Tipo"] = "Índice" if codigo.startswith("^") else "ETF"
+                filas.append(f)
+            break
+    return pd.DataFrame(filas)
 
 
 def tabla_simple(activos, periodo, es_moneda=False):
@@ -211,28 +262,44 @@ st.set_page_config(page_title="Monitor de mercados", layout="wide")
 st.title("Monitor de mercados")
 
 periodo = st.sidebar.radio("Periodo", list(PERIODOS), index=4)
-en_usd = st.sidebar.radio("Bolsas medidas en", ["Dólares", "Moneda local"]) == "Dólares"
 if st.sidebar.button("Actualizar datos"):
     st.cache_data.clear()
 
 st.caption(f"Periodo: {periodo}")
 
-pestanas = st.tabs(["Bolsas", "Monedas", "Commodities", "Cripto"])
-secciones = [
-    ("Bolsas", lambda: tabla_bolsas(periodo, en_usd), len(BOLSAS)),
-    ("Monedas frente al dólar", lambda: tabla_simple(MONEDAS, periodo, True), len(MONEDAS)),
-    ("Commodities", lambda: tabla_simple(COMMODITIES, periodo), len(COMMODITIES)),
-    ("Criptomonedas", lambda: tabla_simple(CRIPTO, periodo), len(CRIPTO)),
-]
-for pestana, (titulo, crear, total) in zip(pestanas, secciones):
-    with pestana:
-        try:
-            mostrar(titulo, crear(), total)
-        except Exception as error:
-            st.error(f"No se pudo cargar {titulo}: {error}")
+def cargar(titulo, crear, total):
+    try:
+        mostrar(titulo, crear(), total)
+    except Exception as error:
+        st.error(f"No se pudo cargar {titulo}: {error}")
+
+
+renta, monedas, commodities, cripto = st.tabs(
+    ["Renta Variable", "Monedas", "Commodities", "Cripto"]
+)
+
+with renta:
+    seccion = st.radio(
+        "Sección", list(RENTA_VARIABLE), horizontal=True,
+        label_visibility="collapsed",
+    )
+    cargar(
+        seccion,
+        lambda: tabla_renta_variable(seccion, periodo),
+        len(RENTA_VARIABLE[seccion]),
+    )
+with monedas:
+    cargar("Monedas frente al dólar",
+           lambda: tabla_simple(MONEDAS, periodo, True), len(MONEDAS))
+with commodities:
+    cargar("Commodities",
+           lambda: tabla_simple(COMMODITIES, periodo), len(COMMODITIES))
+with cripto:
+    cargar("Criptomonedas",
+           lambda: tabla_simple(CRIPTO, periodo), len(CRIPTO))
 
 st.caption(
     "Fuente: Yahoo Finance. Variación de precio del periodo elegido. "
+    "Renta variable en USD, sin incluir dividendos. "
     "Verifica las cifras antes de tomar decisiones."
 )
-
